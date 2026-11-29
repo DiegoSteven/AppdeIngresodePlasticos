@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Plan y Arquitectura – App Control de Corte</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+  :root { --verde:#2E7D32; --verde-cl:#E8F5E9; --azul:#1565C0; --azul-cl:#E3F2FD; --gris:#455A64; --linea:#CFD8DC; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color:#1f2a30; font-size: 10.5pt; line-height: 1.45; margin:0; }
+  h1 { font-size: 26pt; margin: 0 0 6px; color: var(--verde); }
+  h2 { font-size: 15pt; color: #fff; background: var(--verde); padding: 6px 10px; border-radius: 4px; margin: 22px 0 10px; break-after: avoid; }
+  h2.azul { background: var(--azul); }
+  h3 { font-size: 12pt; color: var(--azul); margin: 14px 0 6px; break-after: avoid; }
+  p { margin: 4px 0 8px; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 12px; font-size: 9.5pt; break-inside: avoid; }
+  th { background: var(--azul); color: #fff; text-align: left; padding: 5px 7px; }
+  td { border-bottom: 1px solid var(--linea); padding: 4px 7px; vertical-align: top; }
+  tr:nth-child(even) td { background: #F7FAFC; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  code, .mono { font-family: Consolas, "Courier New", monospace; font-size: 9pt; }
+  .formula { background: var(--verde-cl); border-left: 5px solid var(--verde); padding: 10px 12px; border-radius: 4px; margin: 8px 0 12px; break-inside: avoid; }
+  .formula .f { font-family: Consolas, monospace; font-size: 9.6pt; margin: 3px 0; }
+  .formula .f b { color: var(--verde); }
+  .nota { background: var(--azul-cl); border-left: 5px solid var(--azul); padding: 8px 12px; border-radius: 4px; margin: 8px 0; break-inside: avoid; }
+  .cover { height: 255mm; display: flex; flex-direction: column; justify-content: space-between; break-after: page; }
+  .cover .band { height: 14px; background: linear-gradient(90deg, var(--verde) 0 50%, var(--azul) 50% 100%); border-radius: 3px; }
+  .cover .sub { font-size: 14pt; color: var(--gris); }
+  .cover .meta { font-size: 10pt; color: var(--gris); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .card { border: 1px solid var(--linea); border-radius: 6px; padding: 8px 10px; break-inside: avoid; }
+  .card h4 { margin: 0 0 4px; color: var(--verde); font-size: 10.5pt; }
+  .sw { display:inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: middle; margin-right: 6px; border: 1px solid #999; }
+  .pb { break-before: page; }
+  ul { margin: 4px 0 8px 18px; padding: 0; }
+  li { margin: 2px 0; }
+  svg { display: block; margin: 6px auto 12px; }
+  svg text { font-family: "Segoe UI", Arial, sans-serif; }
+  .tag { display:inline-block; padding: 1px 7px; border-radius: 10px; font-size: 8.5pt; font-weight: 600; }
+  .ok { background: var(--verde); color:#fff; } .pend { background: var(--azul); color:#fff; } .sin { background:#ECEFF1; color:#455A64; }
+</style>
+</head>
+<body>
+
+<!-- ============ PORTADA ============ -->
+<section class="cover">
+  <div class="band"></div>
+  <div>
+    <div class="sub">Recicladora Buena Esperanza</div>
+    <h1>App Móvil – Control de Corte</h1>
+    <div class="sub">Plan de trabajo y arquitectura técnica (Etapa 1: demo offline · Etapa 2: servidor)</div>
+    <p style="margin-top:28px; max-width:150mm">
+      Aplicación en <b>React Native</b> para registrar los kilos producidos por día por cada trabajador,
+      saber en qué día se completa la meta mensual, emitir un aviso al cumplirla, calcular el pago del mes
+      (USD 480 menos USD 3 de almuerzo por día trabajado) y simular si conviene que la meta se complete en
+      todos los días laborables o en 10, 13 o 15 días.
+    </p>
+  </div>
+  <div class="meta">
+    Versión 1.0 · 28 de noviembre de 2026<br>
+    Fuente de reglas: hoja de control "octubre / noviembre / diciembre" (Google Sheets)
+  </div>
+  <div class="band"></div>
+</section>
+
+<!-- ============ 1. PROBLEMA ============ -->
+<h2>1. Problema y objetivo</h2>
+<p>Hoy el control se lleva en una hoja de cálculo con una pestaña por mes. Cada día se anotan los kg cortados por cada trabajador; la hoja calcula los días laborables del mes, la meta mensual y el avance de cada trabajador.</p>
+<p>Lo que se necesita en la app móvil:</p>
+<ul>
+  <li>Registrar los kg diarios por trabajador desde el teléfono.</li>
+  <li>Calcular la meta mensual en función de los días laborables (rendimiento base: <b>600 kg/día</b>).</li>
+  <li><b>Aviso automático</b> en el momento en que un trabajador completa la meta mensual.</li>
+  <li>Calcular el pago: <b>USD 480</b> por meta cumplida, menos <b>USD 3 de almuerzo</b> por cada día trabajado hasta cumplirla.</li>
+  <li><b>Simulador</b>: comparar si conviene que la meta se complete usando todos los días del mes o con mayor rendimiento en 10, 13 o 15 días.</li>
+  <li>Diseño con colores de reciclaje: <b>verde, blanco y azul</b>.</li>
+</ul>
+
+<!-- ============ 2. FÓRMULAS ============ -->
+<h2>2. Fórmulas del cálculo</h2>
+<h3>2.1 Variables configurables (ningún valor queda fijo en el código)</h3>
+<p>Todas las fórmulas leen sus valores desde la configuración. Cada variable tiene un <b>valor global</b> por defecto, que se puede <b>cambiar para un mes</b> y, cuando aplica, <b>para un trabajador</b>. Prioridad: Trabajador &gt; Mes &gt; Global. Al cerrar un mes se guarda una copia de los valores usados, así un cambio posterior no altera pagos ya cerrados.</p>
+<table>
+  <tr><th>Variable</th><th>Por defecto</th><th>Ámbito</th><th>Para qué sirve</th></tr>
+  <tr><td colspan="4" style="background:#E8F5E9;font-weight:700;color:#2E7D32">Producción y meta</td></tr>
+  <tr><td>MetaDiaria</td><td>600 kg</td><td>Global · Mes · Trabajador</td><td>Rendimiento esperado por día laborable</td></tr>
+  <tr><td>ModoMeta</td><td>Por días laborables</td><td>Global · Mes</td><td>"Días laborables × MetaDiaria" o "meta fija en kg"</td></tr>
+  <tr><td>MetaFijaMes</td><td>= DíasLaborables × MetaDiaria</td><td>Mes · Trabajador</td><td>Meta en kg cuando ModoMeta = fija</td></tr>
+  <tr><td>DíasSemanaLaborables</td><td>Lun–Vie</td><td>Global · Mes</td><td>Qué días de la semana cuentan (reemplaza el "sábado laborable" del Excel)</td></tr>
+  <tr><td>Excepciones del calendario</td><td>Calendario normal (según DíasSemanaLaborables)</td><td>Mes (por fecha)</td><td>Feriados ("No") y días adicionales ("Sí")</td></tr>
+  <tr><td>Ausencias / permisos</td><td>Ninguna (0 días)</td><td>Trabajador (por fecha)</td><td>Descuenta días de la meta individual si se acuerda</td></tr>
+  <tr><td colspan="4" style="background:#E3F2FD;font-weight:700;color:#1565C0">Pago</td></tr>
+  <tr><td>PagoMensual</td><td>USD 480</td><td>Global · Mes · Trabajador</td><td>Valor que se cancela al cumplir la meta</td></tr>
+  <tr><td>CostoAlmuerzo</td><td>USD 3</td><td>Global · Mes</td><td>Descuento por cada día</td></tr>
+  <tr><td>ModoDescuentoAlmuerzo</td><td>Días trabajados hasta la meta</td><td>Global · Mes</td><td>"Hasta cumplir la meta" · "todos los días asistidos" · "sin descuento"</td></tr>
+  <tr><td>ModoPagoIncumplido</td><td>Proporcional</td><td>Global · Mes</td><td>Si no cumple: "proporcional (Pago × Avance)" o "no se paga"</td></tr>
+  <tr><td>ValorKgExcedente</td><td>USD 0</td><td>Global · Mes</td><td>Pago por cada kg sobre la meta</td></tr>
+  <tr><td>Moneda</td><td>USD</td><td>Global</td><td>Símbolo en pantallas y reportes</td></tr>
+  <tr><td colspan="4" style="background:#E8F5E9;font-weight:700;color:#2E7D32">Simulador</td></tr>
+  <tr><td>EscenariosDías</td><td>10, 13, 15, todos</td><td>Global</td><td>Lista editable de N días a comparar (agregar/quitar)</td></tr>
+  <tr><td colspan="4" style="background:#E3F2FD;font-weight:700;color:#1565C0">Alertas</td></tr>
+  <tr><td>HitosAvance</td><td>50, 75, 90 %</td><td>Global</td><td>Porcentajes que generan aviso</td></tr>
+  <tr><td>UmbralKgBajo</td><td>= MetaDiaria</td><td>Global</td><td>Kg del día por debajo del cual se avisa</td></tr>
+  <tr><td>HoraRecordatorio / HoraRiesgo</td><td>18:00 / 17:00</td><td>Global</td><td>Hora de notificaciones programadas</td></tr>
+  <tr><td>DíasAvisoFinMes</td><td>3</td><td>Global</td><td>Días laborables antes del cierre para avisar</td></tr>
+  <tr><td>Alerta activa (por tipo)</td><td>Sí</td><td>Global · Usuario</td><td>Encender/apagar cada tipo de alerta</td></tr>
+</table>
+<div class="nota"><b>Valores vacíos:</b> ninguna variable queda vacía. Si no se ingresa nada, se usa el resultado de la fórmula: <b>MetaFijaMes</b> = DíasLaborables × MetaDiaria; <b>Excepciones</b> = calendario normal según DíasSemanaLaborables; <b>Ausencias</b> = 0 días (meta completa). Lo mismo para cada trabajador: si no tiene un valor propio, hereda el del mes, y si el mes no lo tiene, el global.</div>
+
+<h3>2.1.1 Registro de trabajadores y seguimiento individual</h3>
+<p>Cada trabajador se registra en la app y todo lo que hace queda asociado a él: sus kg diarios, sus ausencias, su meta, su pago y sus alertas. Ya no hay un máximo de 5 trabajadores ni columnas fijas como en el Excel.</p>
+<table>
+  <tr><th>Ficha del trabajador</th><th>Contenido</th></tr>
+  <tr><td><b>Datos</b></td><td>Nombre, cédula, teléfono, fecha de ingreso, estado (activo / inactivo), observaciones</td></tr>
+  <tr><td><b>Variables propias</b></td><td>MetaDiaria, PagoMensual y MetaFijaMes. Cada una muestra "Usa valor del mes (600 kg)" con un botón <i>Personalizar</i>; al borrar el valor vuelve a heredar</td></tr>
+  <tr><td><b>Ausencias / permisos</b></td><td>Lista de fechas con motivo (enfermedad, permiso, vacaciones). Si se acuerda, cada ausencia en día laborable resta un día a su meta individual</td></tr>
+  <tr><td><b>Producción diaria</b></td><td>Calendario del mes con los kg de cada día, total acumulado y días trabajados</td></tr>
+  <tr><td><b>Resumen del mes</b></td><td>Meta individual, avance, faltante, excedente, día de cumplimiento, descuento de almuerzo y pago neto</td></tr>
+  <tr><td><b>Historial</b></td><td>Meses anteriores: kg, días usados para cumplir, pago recibido y promedio kg/día (evolución del rendimiento)</td></tr>
+  <tr><td><b>Alertas</b></td><td>Alertas generadas para ese trabajador (meta cumplida, hitos, en riesgo, día bajo)</td></tr>
+</table>
+<div class="formula">
+  <div class="f"><b>DíasLaborables(t)</b> = DíasLaborables − Ausencias laborables(t) &nbsp;&nbsp;(si se acuerda descontar)</div>
+  <div class="f"><b>MetaMensual(t)</b> = MetaFijaMes(t) si existe; si no DíasLaborables(t) × MetaDiaria(t)</div>
+  <div class="f"><b>MetaDiaria(t)</b> = valor del trabajador → si vacío, valor del mes → si vacío, global (600)</div>
+</div>
+<p><b>Flujo:</b> Trabajadores → <i>Nuevo trabajador</i> → guardar datos (hereda todas las variables) → opcionalmente personalizar meta/pago → desde ese momento aparece en el Registro diario, en Métricas y en Pagos. Al desactivarlo deja de aparecer en el registro pero conserva su historial.</p>
+
+<h3>2.2 Fórmulas tomadas del Excel actual</h3>
+<div class="formula">
+  <div class="f"><b>Laborable(d)</b> = 0 si Excepción(d) = "No"</div>
+  <div class="f">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;= 1 si Excepción(d) = "Sí"</div>
+  <div class="f">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;= 1 si DíaSemana(d) ∈ DíasSemanaLaborables (en el Excel: ≤ 5 + SábadoLaborable), si no 0</div>
+  <div class="f"><b>DíasLaborables</b> = Σ Laborable(d) &nbsp;&nbsp;para todos los días d del mes</div>
+  <div class="f"><b>MetaMensual</b> = DíasLaborables × MetaDiaria &nbsp;&nbsp;(o MetaFijaMes si ModoMeta = fija)</div>
+  <div class="f"><b>Acumulado(t)</b> = Σ kg(t, d) &nbsp;&nbsp;kilos del trabajador t en el mes</div>
+  <div class="f"><b>Faltante(t)</b> = máx(0, MetaMensual − Acumulado(t))</div>
+  <div class="f"><b>Excedente(t)</b> = máx(0, Acumulado(t) − MetaMensual)</div>
+  <div class="f"><b>Avance(t)</b> = Acumulado(t) / MetaMensual &nbsp;&nbsp;(en %)</div>
+  <div class="f"><b>Estado(t)</b> = "SIN META" si MetaMensual = 0; "META COMPLETA" si Acumulado ≥ MetaMensual; si no "PENDIENTE"</div>
+  <div class="f"><b>TotalDiario(d)</b> = Σ kg(t, d) &nbsp;&nbsp;de todos los trabajadores</div>
+</div>
+<p class="mono" style="font-size:8.5pt;color:#546E7A">Equivalencias en la hoja: Laborable = <code>IF(B17="No",0,IF(B17="Sí",1,IF(WEEKDAY(A17,2)&lt;=5+$B$6,1,0)))</code> · DíasLaborables = <code>SUM(C17:C47)</code> · MetaMensual = <code>E3*B5</code> · Faltante = <code>MAX(0,B10-C10)</code> · Excedente = <code>MAX(0,C10-B10)</code></p>
+
+<h3>2.3 Fórmulas nuevas (aviso y pago)</h3>
+<div class="formula">
+  <div class="f"><b>AcumuladoHasta(t, d)</b> = Σ kg(t, x) para todo x ≤ d</div>
+  <div class="f"><b>DíaCumplimiento(t)</b> = primera fecha d en que AcumuladoHasta(t, d) ≥ MetaMensual &nbsp;→ <b>se dispara el AVISO</b></div>
+  <div class="f"><b>DíasTrabajados(t)</b> = nº de días con kg(t, d) &gt; 0 hasta DíaCumplimiento(t)</div>
+  <div class="f"><b>DescuentoAlmuerzo(t)</b> = DíasTrabajados(t) × CostoAlmuerzo &nbsp;&nbsp;(días según ModoDescuentoAlmuerzo)</div>
+  <div class="f"><b>PagoBase(t)</b> = PagoMensual si cumplió; si no: PagoMensual × Avance(t) ó 0 (según ModoPagoIncumplido)</div>
+  <div class="f"><b>PagoExcedente(t)</b> = Excedente(t) × ValorKgExcedente</div>
+  <div class="f"><b>PagoNeto(t)</b> = PagoBase(t) + PagoExcedente(t) − DescuentoAlmuerzo(t)</div>
+</div>
+<div class="nota"><b>Ejemplo:</b> la meta mensual se completa en 10 días → Descuento = 10 × 3 = USD 30 → Pago neto = 480 − 30 = <b>USD 450</b>.</div>
+
+<h3>2.4 Fórmulas del simulador (N = días en que se completa la meta)</h3>
+<div class="formula">
+  <div class="f"><b>kgDíaRequerido(N)</b> = MetaMensual / N</div>
+  <div class="f"><b>Descuento(N)</b> = N × CostoAlmuerzo</div>
+  <div class="f"><b>PagoNeto(N)</b> = PagoMensual − N × CostoAlmuerzo</div>
+  <div class="f"><b>DíasLiberados(N)</b> = DíasLaborables − N</div>
+  <div class="f"><b>CapacidadMes(N)</b> = kgDíaRequerido(N) × DíasLaborables &nbsp;&nbsp;(si mantiene el ritmo todo el mes)</div>
+  <div class="f"><b>CostoPorKg(N)</b> = PagoMensual / CapacidadMes(N)</div>
+</div>
+
+<h3>2.5 Ejemplo con octubre 2026</h3>
+<p>Octubre 2026 tiene <b>22 días laborables</b> (lunes a viernes, sin sábados) → MetaMensual = 22 × 600 = <b>13 200 kg</b>.</p>
+<table>
+  <tr><th>Trabajador</th><th class="num">Meta kg</th><th class="num">Acumulado</th><th class="num">Faltante</th><th class="num">Excedente</th><th class="num">Avance</th><th>Estado</th></tr>
+  <tr><td>Trabajador 1</td><td class="num">13 200</td><td class="num">13 243</td><td class="num">0</td><td class="num">43</td><td class="num">100,3 %</td><td><span class="tag ok">META COMPLETA</span></td></tr>
+  <tr><td>Trabajador 2 (hipotético)</td><td class="num">13 200</td><td class="num">6 600</td><td class="num">6 600</td><td class="num">0</td><td class="num">50,0 %</td><td><span class="tag pend">PENDIENTE</span></td></tr>
+</table>
+
+<h3>2.6 Comparativo del simulador (meta 13 200 kg, 22 días laborables)</h3>
+<table>
+  <tr><th>Escenario</th><th class="num">kg/día requeridos</th><th class="num">Descuento almuerzo</th><th class="num">Pago neto trabajador</th><th class="num">Días liberados</th><th class="num">Capacidad del mes</th><th class="num">Costo por kg</th></tr>
+  <tr><td>10 días</td><td class="num">1 320</td><td class="num">USD 30</td><td class="num">USD 450</td><td class="num">12</td><td class="num">29 040 kg</td><td class="num">USD 0,0165</td></tr>
+  <tr><td>13 días</td><td class="num">1 015</td><td class="num">USD 39</td><td class="num">USD 441</td><td class="num">9</td><td class="num">22 338 kg</td><td class="num">USD 0,0215</td></tr>
+  <tr><td>15 días</td><td class="num">880</td><td class="num">USD 45</td><td class="num">USD 435</td><td class="num">7</td><td class="num">19 360 kg</td><td class="num">USD 0,0248</td></tr>
+  <tr><td>22 días (todo el mes)</td><td class="num">600</td><td class="num">USD 66</td><td class="num">USD 414</td><td class="num">0</td><td class="num">13 200 kg</td><td class="num">USD 0,0364</td></tr>
+</table>
+
+<svg width="640" height="250" viewBox="0 0 640 250" role="img" aria-label="kg por día requeridos por escenario">
+  <text x="320" y="16" text-anchor="middle" font-size="12" font-weight="600" fill="#1f2a30">kg/día requeridos y pago neto por escenario</text>
+  <line x1="60" y1="210" x2="620" y2="210" stroke="#90A4AE"/>
+  <!-- scale: 1320 kg -> 160px -->
+  <rect x="90"  y="50"    width="80" height="160"  fill="#2E7D32" rx="3"/>
+  <rect x="230" y="86.9"  width="80" height="123.1" fill="#2E7D32" rx="3"/>
+  <rect x="370" y="103.3" width="80" height="106.7" fill="#2E7D32" rx="3"/>
+  <rect x="510" y="137.3" width="80" height="72.7"  fill="#1565C0" rx="3"/>
+  <text x="130" y="44"  text-anchor="middle" font-size="11" fill="#1f2a30">1 320 kg</text>
+  <text x="270" y="81"  text-anchor="middle" font-size="11" fill="#1f2a30">1 015 kg</text>
+  <text x="410" y="97"  text-anchor="middle" font-size="11" fill="#1f2a30">880 kg</text>
+  <text x="550" y="131" text-anchor="middle" font-size="11" fill="#1f2a30">600 kg</text>
+  <text x="130" y="226" text-anchor="middle" font-size="11" fill="#1f2a30">10 días</text>
+  <text x="270" y="226" text-anchor="middle" font-size="11" fill="#1f2a30">13 días</text>
+  <text x="410" y="226" text-anchor="middle" font-size="11" fill="#1f2a30">15 días</text>
+  <text x="550" y="226" text-anchor="middle" font-size="11" fill="#1f2a30">22 días</text>
+  <text x="130" y="242" text-anchor="middle" font-size="10" fill="#2E7D32" font-weight="600">pago USD 450</text>
+  <text x="270" y="242" text-anchor="middle" font-size="10" fill="#2E7D32" font-weight="600">pago USD 441</text>
+  <text x="410" y="242" text-anchor="middle" font-size="10" fill="#2E7D32" font-weight="600">pago USD 435</text>
+  <text x="550" y="242" text-anchor="middle" font-size="10" fill="#1565C0" font-weight="600">pago USD 414</text>
+</svg>
+<div class="nota"><b>Lectura:</b> con mayor rendimiento el trabajador gana más (menos almuerzos descontados) y la empresa libera días para producción adicional, bajando el costo por kg si esos días se aprovechan. Si el trabajador deja de trabajar al cumplir la meta, el costo de la meta para la empresa es el mismo (USD 480 por 13 200 kg). <i>La regla para los días posteriores a la meta y el pago del excedente está pendiente de confirmar (ver sección 10).</i></div>
+
+<!-- ============ 3. FUNCIONALIDADES ============ -->
+<h2 class="azul pb">3. Alcance funcional y pantallas</h2>
+<div class="grid2">
+  <div class="card"><h4>Inicio (resumen del mes)</h4>Días laborables, meta mensual, total producido. Tarjeta por trabajador con barra de avance, faltante y estado.</div>
+  <div class="card"><h4>Registro diario</h4>Seleccionar fecha → ingresar kg de cada trabajador. Muestra total diario. Edición de días anteriores.</div>
+  <div class="card"><h4>Calendario del mes</h4>Marcar feriados ("No"), días adicionales ("Sí") y si el sábado es laborable. Recalcula la meta al instante.</div>
+  <div class="card"><h4>Trabajadores</h4>Registro de cada trabajador (ficha, variables propias, ausencias). Seguimiento individual: producción diaria, resumen del mes, historial y alertas (ver 2.1.1).</div>
+  <div class="card"><h4>Aviso de meta cumplida</h4>Al guardar kg, si el acumulado alcanza la meta: alerta en pantalla + notificación local, con día de cumplimiento y pago neto.</div>
+  <div class="card"><h4>Pago / cierre de mes</h4>Por trabajador: días trabajados, descuento de almuerzo, pago neto. Cerrar mes y exportar (CSV / compartir).</div>
+  <div class="card"><h4>Simulador</h4>Meta y parámetros del mes; escenarios 10 / 13 / 15 / todos los días, y N personalizado. Tabla + gráfico.</div>
+  <div class="card"><h4>Configuración</h4>Todas las variables de la sección 2.1: valores globales, cambios por mes y por trabajador, reglas de pago, escenarios del simulador y alertas. Historial de cambios.</div>
+</div>
+
+<h3>Flujo principal: registrar kg → recalcular → avisar</h3>
+<svg width="660" height="110" viewBox="0 0 660 110">
+  <defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#455A64"/></marker></defs>
+  <g font-size="10.5" text-anchor="middle">
+    <rect x="5"   y="30" width="110" height="50" rx="6" fill="#E3F2FD" stroke="#1565C0"/><text x="60" y="52">Supervisor ingresa</text><text x="60" y="66">kg del día</text>
+    <rect x="140" y="30" width="110" height="50" rx="6" fill="#E3F2FD" stroke="#1565C0"/><text x="195" y="52">Guardar en</text><text x="195" y="66">base local</text>
+    <rect x="275" y="30" width="110" height="50" rx="6" fill="#E3F2FD" stroke="#1565C0"/><text x="330" y="52">Recalcular</text><text x="330" y="66">acumulado / meta</text>
+    <polygon points="465,20 525,55 465,90 405,55" fill="#fff" stroke="#455A64"/><text x="465" y="52">¿Acumulado</text><text x="465" y="64">≥ meta?</text>
+    <rect x="550" y="5"  width="105" height="42" rx="6" fill="#2E7D32" stroke="#2E7D32"/><text x="602" y="23" fill="#fff">AVISO + pago</text><text x="602" y="36" fill="#fff">480 − 3 × días</text>
+    <rect x="550" y="65" width="105" height="40" rx="6" fill="#fff" stroke="#1565C0"/><text x="602" y="83">Mostrar faltante</text><text x="602" y="96">y avance %</text>
+  </g>
+  <g stroke="#455A64" fill="none" marker-end="url(#a)">
+    <line x1="115" y1="55" x2="138" y2="55"/><line x1="250" y1="55" x2="273" y2="55"/><line x1="385" y1="55" x2="403" y2="55"/>
+    <polyline points="525,55 535,55 535,26 548,26"/><polyline points="525,55 535,55 535,85 548,85"/>
+  </g>
+  <text x="540" y="20" font-size="9" fill="#2E7D32">Sí</text><text x="540" y="100" font-size="9" fill="#1565C0">No</text>
+</svg>
+
+<!-- ============ 4. UI ============ -->
+<h2>4. Diseño visual (colores de reciclaje)</h2>
+<table>
+  <tr><th>Color</th><th>Código</th><th>Uso</th></tr>
+  <tr><td><span class="sw" style="background:#2E7D32"></span>Verde</td><td class="mono">#2E7D32</td><td>Color principal, barra superior, estado "META COMPLETA", botones de confirmar</td></tr>
+  <tr><td><span class="sw" style="background:#E8F5E9"></span>Verde claro</td><td class="mono">#E8F5E9</td><td>Fondo de tarjetas de trabajadores que ya cumplieron</td></tr>
+  <tr><td><span class="sw" style="background:#1565C0"></span>Azul</td><td class="mono">#1565C0</td><td>Campos de ingreso de datos (igual que en el Excel), estado "PENDIENTE", enlaces</td></tr>
+  <tr><td><span class="sw" style="background:#E3F2FD"></span>Azul claro</td><td class="mono">#E3F2FD</td><td>Fondo de días feriados / excepciones en el calendario</td></tr>
+  <tr><td><span class="sw" style="background:#FFFFFF"></span>Blanco</td><td class="mono">#FFFFFF</td><td>Fondo general de la app</td></tr>
+</table>
+<p>Los estados siempre se muestran con color <b>y</b> texto (accesibilidad). Números grandes y botones amplios para uso en planta.</p>
+
+<!-- ============ 5. ETAPA 1 ============ -->
+<!-- ============ 5. MÉTRICAS Y ALERTAS ============ -->
+<h2 class="pb">5. Métricas, notificaciones y alertas</h2>
+<h3>5.1 Pantalla de métricas (dashboard)</h3>
+<div class="grid2">
+  <div class="card"><h4>Por trabajador</h4>
+    <ul>
+      <li>Kg acumulados y % de avance</li>
+      <li>Promedio kg por día trabajado</li>
+      <li>Ritmo necesario para cumplir a tiempo</li>
+      <li>Fecha proyectada de cumplimiento</li>
+      <li>Días trabajados y pago neto proyectado</li>
+      <li>Semáforo: <span class="tag ok">Cumplió</span> <span class="tag pend">En camino</span> <span class="tag sin">En riesgo</span></li>
+    </ul></div>
+  <div class="card"><h4>Del equipo / del mes</h4>
+    <ul>
+      <li>Total kg del mes y gráfico de kg por día</li>
+      <li>Trabajadores que cumplieron / total</li>
+      <li>Ranking de rendimiento (kg/día)</li>
+      <li>Nómina proyectada y total descontado en almuerzos</li>
+      <li>Días laborables transcurridos y restantes</li>
+      <li>Comparación con el mes anterior</li>
+    </ul></div>
+</div>
+<div class="formula">
+  <div class="f"><b>PromedioDiario(t)</b> = Acumulado(t) / DíasTrabajados(t)</div>
+  <div class="f"><b>DíasRestantes</b> = Σ Laborable(d) para d &gt; hoy hasta fin de mes</div>
+  <div class="f"><b>RitmoNecesario(t)</b> = Faltante(t) / DíasRestantes</div>
+  <div class="f"><b>DíasParaCumplir(t)</b> = ⌈ Faltante(t) / PromedioDiario(t) ⌉ &nbsp;→ FechaProyectada = hoy + esos días laborables</div>
+  <div class="f"><b>EnRiesgo(t)</b> = RitmoNecesario(t) &gt; PromedioDiario(t) &nbsp;(o DíasParaCumplir &gt; DíasRestantes)</div>
+  <div class="f"><b>PagoProyectado(t)</b> = PagoMensual − (DíasTrabajados + DíasParaCumplir) × CostoAlmuerzo</div>
+  <div class="f"><b>%Cumplimiento equipo</b> = trabajadores con Estado = META COMPLETA / trabajadores activos</div>
+</div>
+
+<h3>5.2 Alertas y notificaciones</h3>
+<table>
+  <tr><th>Alerta</th><th>Cuándo se dispara</th><th>Para</th><th>Tipo</th></tr>
+  <tr><td><b>Meta cumplida</b></td><td>Al guardar el kg con el que Acumulado ≥ MetaMensual. Muestra día de cumplimiento, días trabajados y pago neto</td><td>Supervisor y dueño</td><td>Inmediata (pantalla + notificación)</td></tr>
+  <tr><td>Hito de avance</td><td>Al pasar 50 %, 75 % y 90 % de la meta</td><td>Supervisor</td><td>Inmediata</td></tr>
+  <tr><td>Trabajador en riesgo</td><td>EnRiesgo(t) = verdadero</td><td>Dueño</td><td>Diaria (17:00)</td></tr>
+  <tr><td>Día con bajo rendimiento</td><td>kg del día &lt; MetaDiaria (600) o umbral configurado</td><td>Supervisor</td><td>Al guardar</td></tr>
+  <tr><td>Recordatorio de registro</td><td>Día laborable sin kg registrados</td><td>Supervisor</td><td>Programada (18:00)</td></tr>
+  <tr><td>Fin de mes cerca</td><td>Faltan 3 días laborables y hay trabajadores pendientes</td><td>Dueño</td><td>Programada</td></tr>
+  <tr><td>Equipo completo / cierre</td><td>Todos cumplieron o terminó el mes → listo para cerrar y pagar</td><td>Dueño</td><td>Inmediata</td></tr>
+</table>
+<ul>
+  <li><b>Centro de alertas</b> en la app: historial con filtro por tipo y trabajador; se marcan como leídas. Las alertas se guardan en la tabla <code>alertas</code> y no se repiten (una sola alerta de "meta cumplida" por trabajador y mes).</li>
+  <li><b>Configuración</b>: activar/desactivar cada tipo, umbrales (%, kg) y hora de envío.</li>
+  <li><b>Etapa 1</b>: notificaciones <b>locales</b> con <code>expo-notifications</code> (inmediatas y programadas) + banner dentro de la app.</li>
+  <li><b>Etapa 2</b>: el servidor evalúa las reglas al recibir datos y con tareas programadas (cron), y envía <b>push</b> al dueño y supervisores mediante Expo Push Service usando los tokens de la tabla <code>dispositivos</code>.</li>
+</ul>
+
+<h2 class="azul pb">6. Etapa 1 – Demo offline (solo teléfono, SQLite)</h2>
+<p>Objetivo: validar con el cliente las reglas, el aviso y el simulador usando un solo teléfono, sin servidor ni internet.</p>
+<h3>Tecnologías</h3>
+<table>
+  <tr><th>Capa</th><th>Tecnología</th><th>Motivo</th></tr>
+  <tr><td>Framework</td><td>Expo (React Native) + TypeScript</td><td>Build Android/iOS sin configuración nativa; prueba rápida con Expo Go</td></tr>
+  <tr><td>Navegación</td><td>expo-router (tabs + stack)</td><td>Rutas por archivos, simple</td></tr>
+  <tr><td>Base de datos</td><td>expo-sqlite</td><td>Persistencia local offline</td></tr>
+  <tr><td>Estado</td><td>Zustand</td><td>Estado global ligero</td></tr>
+  <tr><td>Avisos</td><td>expo-notifications (local) + Alert</td><td>Aviso al cumplir meta</td></tr>
+  <tr><td>Gráficos</td><td>react-native-svg / victory-native</td><td>Barras de avance y simulador</td></tr>
+  <tr><td>Exportar</td><td>expo-file-system + expo-sharing</td><td>CSV del mes por WhatsApp / correo</td></tr>
+  <tr><td>Pruebas</td><td>Jest</td><td>Fórmulas del dominio probadas contra el Excel</td></tr>
+</table>
+
+<h3>Arquitectura Etapa 1</h3>
+<svg width="640" height="230" viewBox="0 0 640 230">
+  <defs><marker id="b" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#455A64"/></marker></defs>
+  <rect x="10" y="10" width="620" height="210" rx="10" fill="#fff" stroke="#2E7D32" stroke-width="2"/>
+  <text x="25" y="30" font-size="12" font-weight="700" fill="#2E7D32">Teléfono (app Expo / React Native)</text>
+  <g font-size="10.5" text-anchor="middle">
+    <rect x="30"  y="45" width="580" height="36" rx="6" fill="#E3F2FD" stroke="#1565C0"/>
+    <text x="320" y="67">Pantallas: Inicio · Registro · Métricas · Alertas · Calendario · Trabajadores · Pago · Simulador · Config</text>
+    <rect x="30"  y="100" width="180" height="40" rx="6" fill="#E8F5E9" stroke="#2E7D32"/><text x="120" y="117">Store (Zustand)</text><text x="120" y="131">estado del mes</text>
+    <rect x="230" y="100" width="180" height="40" rx="6" fill="#E8F5E9" stroke="#2E7D32"/><text x="320" y="117">Dominio: calculos.ts</text><text x="320" y="131">fórmulas puras (sección 2)</text>
+    <rect x="430" y="100" width="180" height="40" rx="6" fill="#E8F5E9" stroke="#2E7D32"/><text x="520" y="117">Notificaciones</text><text x="520" y="131">aviso meta cumplida</text>
+    <rect x="30"  y="160" width="380" height="44" rx="6" fill="#fff" stroke="#1565C0"/><text x="220" y="178">Repositorios (src/db) → SQLite local</text><text x="220" y="193">trabajadores · meses · excepciones_dia · produccion · pagos</text>
+    <rect x="430" y="160" width="180" height="44" rx="6" fill="#fff" stroke="#1565C0"/><text x="520" y="178">Exportar CSV</text><text x="520" y="193">compartir</text>
+  </g>
+  <g stroke="#455A64" marker-end="url(#b)">
+    <line x1="120" y1="81" x2="120" y2="98"/><line x1="320" y1="81" x2="320" y2="98"/><line x1="520" y1="81" x2="520" y2="98"/>
+    <line x1="120" y1="140" x2="120" y2="158"/><line x1="520" y1="140" x2="520" y2="158"/>
+  </g>
+</svg>
+
+<h3>Estructura del proyecto</h3>
+<pre class="mono" style="background:#F7FAFC;border:1px solid var(--linea);padding:8px 10px;border-radius:4px;font-size:8.8pt;line-height:1.35">app/
+  (tabs)/index.tsx        Inicio – resumen del mes
+  (tabs)/registro.tsx     Registro diario de kg
+  (tabs)/simulador.tsx    Simulador de escenarios
+  (tabs)/mas.tsx          Trabajadores, calendario, pago, configuración
+  trabajador/[id].tsx     Detalle y pago del trabajador
+src/
+  domain/calculos.ts      Fórmulas puras (laborable, meta, acumulado, pago, simulador)
+  domain/calculos.test.ts Pruebas con los datos de octubre 2026
+  db/schema.ts            Creación de tablas y migraciones
+  db/repositorios.ts      CRUD sobre SQLite
+  store/useMes.ts         Estado global (Zustand)
+  components/             TarjetaTrabajador, BarraAvance, InputKg, TablaSimulador
+  theme/colores.ts        Paleta verde / blanco / azul</pre>
+
+<h3>Modelo de datos (SQLite – se repite en PostgreSQL en la Etapa 2)</h3>
+<table>
+  <tr><th>Tabla</th><th>Campos</th></tr>
+  <tr><td><b>trabajadores</b></td><td class="mono">id (uuid) · nombre · cedula · telefono · fecha_ingreso · activo · observaciones · updated_at · deleted</td></tr>
+  <tr><td><b>meses</b></td><td class="mono">id · anio · mes · meta_diaria (600) · sabado_laborable (0/1) · pago_mensual (480) · costo_almuerzo (3) · cerrado · updated_at — UNIQUE(anio, mes)</td></tr>
+  <tr><td><b>excepciones_dia</b></td><td class="mono">id · fecha · tipo ('NO' feriado | 'SI' día extra) · updated_at — UNIQUE(fecha)</td></tr>
+  <tr><td><b>produccion</b></td><td class="mono">id · trabajador_id → trabajadores · fecha · kg · updated_at — UNIQUE(trabajador_id, fecha)</td></tr>
+  <tr><td><b>pagos</b></td><td class="mono">id · mes_id → meses · trabajador_id · fecha_cumplimiento · dias_trabajados · descuento · pago_neto · updated_at</td></tr>
+  <tr><td><b>alertas</b></td><td class="mono">id · tipo · trabajador_id · fecha · mensaje · leida · updated_at</td></tr>
+    <tr><td><b>parametros</b></td><td class="mono">id · clave · valor · ambito (GLOBAL | MES | TRABAJADOR) · mes_id? · trabajador_id? · updated_at</td></tr>
+  <tr><td><b>ausencias</b></td><td class="mono">id · trabajador_id · fecha · motivo · updated_at</td></tr>
+<tr><td><b>config_alertas</b></td><td class="mono">tipo · activa · umbral · hora_envio</td></tr>
+  <tr><td><b>dispositivos</b> (Etapa 2)</td><td class="mono">id · usuario_id · push_token · plataforma</td></tr>
+</table>
+<div class="nota">Desde la Etapa 1 se usan <b>IDs UUID</b> y <b>updated_at</b> en todas las tablas para que la sincronización con el servidor en la Etapa 2 no requiera migrar datos.</div>
+
+<!-- ============ 6. ETAPA 2 ============ -->
+<h2 class="pb">7. Etapa 2 – Servidor VPS con Docker y PostgreSQL</h2>
+<p>Objetivo: varios teléfonos (supervisores) comparten la información, el dueño consulta en tiempo real y los datos quedan respaldados.</p>
+<h3>Tecnologías</h3>
+<table>
+  <tr><th>Componente</th><th>Tecnología</th></tr>
+  <tr><td>Backend API</td><td>Node.js + NestJS + Prisma (TypeScript, reutiliza <code>calculos.ts</code>)</td></tr>
+  <tr><td>Base de datos</td><td>PostgreSQL 16 (contenedor con volumen persistente)</td></tr>
+  <tr><td>Proxy / HTTPS</td><td>Caddy (certificado SSL automático Let's Encrypt)</td></tr>
+  <tr><td>Orquestación</td><td>Docker Compose en un VPS Linux (2 vCPU / 2 GB RAM suficientes)</td></tr>
+  <tr><td>Autenticación</td><td>JWT · roles: <b>admin</b> (dueño) y <b>supervisor</b> (registra kg)</td></tr>
+  <tr><td>Respaldos</td><td>Contenedor con <code>pg_dump</code> diario + retención de 14 días</td></tr>
+  <tr><td>App</td><td>Sigue offline-first: SQLite local + cola de sincronización</td></tr>
+</table>
+
+<h3>Arquitectura Etapa 2</h3>
+<svg width="660" height="230" viewBox="0 0 660 230">
+  <defs><marker id="c" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#455A64"/></marker></defs>
+  <g font-size="10.5" text-anchor="middle">
+    <rect x="10" y="30"  width="130" height="50" rx="8" fill="#E8F5E9" stroke="#2E7D32"/><text x="75" y="52">Teléfono supervisor</text><text x="75" y="66">SQLite + cola sync</text>
+    <rect x="10" y="100" width="130" height="50" rx="8" fill="#E8F5E9" stroke="#2E7D32"/><text x="75" y="122">Teléfono supervisor</text><text x="75" y="136">SQLite + cola sync</text>
+    <rect x="10" y="170" width="130" height="50" rx="8" fill="#E8F5E9" stroke="#2E7D32"/><text x="75" y="192">Teléfono dueño</text><text x="75" y="206">(admin)</text>
+    <rect x="190" y="10" width="460" height="215" rx="10" fill="#fff" stroke="#1565C0" stroke-width="2"/>
+    <text x="420" y="28" font-size="12" font-weight="700" fill="#1565C0">VPS · docker-compose</text>
+    <rect x="210" y="95" width="110" height="50" rx="6" fill="#E3F2FD" stroke="#1565C0"/><text x="265" y="117">Caddy</text><text x="265" y="131">HTTPS :443</text>
+    <rect x="360" y="95" width="120" height="50" rx="6" fill="#E3F2FD" stroke="#1565C0"/><text x="420" y="117">API NestJS</text><text x="420" y="131">JWT · Prisma</text>
+    <rect x="520" y="95" width="115" height="50" rx="6" fill="#E3F2FD" stroke="#1565C0"/><text x="577" y="117">PostgreSQL 16</text><text x="577" y="131">volumen pgdata</text>
+    <rect x="520" y="170" width="115" height="42" rx="6" fill="#fff" stroke="#1565C0"/><text x="577" y="188">Backup pg_dump</text><text x="577" y="201">diario</text>
+  </g>
+  <g stroke="#455A64" fill="none" marker-end="url(#c)">
+    <line x1="140" y1="55" x2="208" y2="112"/><line x1="140" y1="125" x2="208" y2="120"/><line x1="140" y1="195" x2="208" y2="128"/>
+    <line x1="320" y1="120" x2="358" y2="120"/><line x1="480" y1="120" x2="518" y2="120"/><line x1="577" y1="145" x2="577" y2="168"/>
+  </g>
+</svg>
+
+<h3>Endpoints principales (REST, JSON)</h3>
+<table>
+  <tr><th>Método</th><th>Ruta</th><th>Descripción</th></tr>
+  <tr><td>POST</td><td class="mono">/auth/login</td><td>Usuario y clave → token JWT</td></tr>
+  <tr><td>GET/POST/PATCH</td><td class="mono">/trabajadores</td><td>Listar, crear, editar, desactivar</td></tr>
+  <tr><td>GET</td><td class="mono">/trabajadores/:id/resumen?anio=&amp;mes=</td><td>Producción, meta, pago y alertas del trabajador</td></tr>
+  <tr><td>GET/POST/DELETE</td><td class="mono">/trabajadores/:id/ausencias</td><td>Ausencias y permisos</td></tr>
+  <tr><td>GET</td><td class="mono">/trabajadores/:id/historial</td><td>Meses anteriores y evolución del rendimiento</td></tr>
+  <tr><td>GET/PUT</td><td class="mono">/parametros?ambito=&amp;mes=&amp;trabajador=</td><td>Leer y cambiar variables configurables (solo admin)</td></tr>
+  <tr><td>GET/PUT</td><td class="mono">/meses/:anio/:mes</td><td>Mes y sus valores efectivos</td></tr>
+  <tr><td>GET/PUT/DELETE</td><td class="mono">/meses/:anio/:mes/excepciones</td><td>Feriados y días adicionales</td></tr>
+  <tr><td>GET/PUT</td><td class="mono">/produccion?fecha=</td><td>Kg por trabajador y día</td></tr>
+  <tr><td>GET</td><td class="mono">/meses/:anio/:mes/resumen</td><td>Meta, acumulado, faltante, excedente, avance, estado, pago</td></tr>
+  <tr><td>POST</td><td class="mono">/meses/:anio/:mes/cerrar</td><td>Congela pagos del mes</td></tr>
+  <tr><td>GET</td><td class="mono">/simulador?anio=&amp;mes=&amp;n=10,13,15</td><td>Escenarios del simulador</td></tr>
+  <tr><td>POST</td><td class="mono">/sync/push</td><td>El teléfono envía cambios pendientes</td></tr>
+  <tr><td>GET</td><td class="mono">/sync/pull?since=</td><td>El teléfono baja cambios desde la última sincronización</td></tr>
+  <tr><td>GET</td><td class="mono">/metricas/:anio/:mes</td><td>Indicadores del mes (sección 5)</td></tr>
+  <tr><td>GET/PATCH</td><td class="mono">/alertas</td><td>Historial de alertas, marcar como leída</td></tr>
+  <tr><td>POST</td><td class="mono">/dispositivos</td><td>Registrar token push del teléfono</td></tr>
+</table>
+
+<h3>Sincronización offline-first</h3>
+<ul>
+  <li>Cada cambio local se guarda en SQLite y en una tabla <code>cola_sync</code>.</li>
+  <li>Con conexión: <code>push</code> de la cola y luego <code>pull</code> de cambios con <code>updated_at</code> posterior a la última sincronización.</li>
+  <li>Conflictos: gana el registro con <code>updated_at</code> más reciente (última escritura); se registra quién modificó.</li>
+  <li>El aviso de meta cumplida se evalúa en el teléfono (inmediato) y en el servidor (para notificar al dueño con push).</li>
+</ul>
+
+<h3>docker-compose (esquema)</h3>
+<pre class="mono" style="background:#F7FAFC;border:1px solid var(--linea);padding:8px 10px;border-radius:4px;font-size:8.6pt;line-height:1.3">services:
+  db:     image: postgres:16      volumes: [pgdata:/var/lib/postgresql/data]   env: POSTGRES_PASSWORD (.env)
+  api:    build: ./backend        depends_on: [db]   env: DATABASE_URL, JWT_SECRET
+  caddy:  image: caddy:2          ports: ["80:80","443:443"]   reverse_proxy api:3000
+  backup: image: postgres:16      cron diario: pg_dump → /backups (14 días)
+volumes: { pgdata: {}, caddy_data: {} }</pre>
+
+<!-- ============ 7. CRONOGRAMA ============ -->
+<h2 class="azul pb">8. Plan de trabajo por hitos</h2>
+<table>
+  <tr><th>#</th><th>Hito</th><th>Entregable</th><th class="num">Estimado</th></tr>
+  <tr><td colspan="4" style="background:#E8F5E9;font-weight:700;color:#2E7D32">Etapa 1 – Demo offline</td></tr>
+  <tr><td>1</td><td>Proyecto Expo, tema de colores, navegación</td><td>App vacía navegable</td><td class="num">2 días</td></tr>
+  <tr><td>2</td><td>Dominio <code>calculos.ts</code> + pruebas contra el Excel</td><td>Fórmulas validadas</td><td class="num">2 días</td></tr>
+  <tr><td>3</td><td>SQLite: esquema y repositorios</td><td>Persistencia local</td><td class="num">2 días</td></tr>
+  <tr><td>4</td><td>Trabajadores, calendario y registro diario</td><td>Ingreso de datos</td><td class="num">3 días</td></tr>
+  <tr><td>5</td><td>Inicio, aviso de meta, pago y cierre</td><td>Control mensual completo</td><td class="num">3 días</td></tr>
+  <tr><td>6</td><td>Métricas, centro de alertas y notificaciones locales</td><td>Dashboard + alertas</td><td class="num">3 días</td></tr>
+  <tr><td>7</td><td>Simulador + exportar CSV</td><td>Demo para el cliente (APK)</td><td class="num">2 días</td></tr>
+  <tr><td colspan="4" style="background:#E3F2FD;font-weight:700;color:#1565C0">Etapa 2 – Servidor</td></tr>
+  <tr><td>8</td><td>Backend NestJS + Prisma + PostgreSQL en Docker</td><td>API local</td><td class="num">4 días</td></tr>
+  <tr><td>9</td><td>Autenticación y roles</td><td>Login admin / supervisor</td><td class="num">2 días</td></tr>
+  <tr><td>10</td><td>Sincronización push/pull + notificaciones push desde el servidor</td><td>Varios teléfonos sincronizados y alertas al dueño</td><td class="num">4 días</td></tr>
+  <tr><td>11</td><td>Despliegue en VPS (Caddy, HTTPS, backups)</td><td>Producción</td><td class="num">2 días</td></tr>
+</table>
+
+<!-- ============ 8. RIESGOS ============ -->
+<h2>9. Criterios de aceptación de la demo</h2>
+<ul>
+  <li>Con los datos de octubre 2026 la app muestra 22 días laborables, meta 13 200 kg y los mismos acumulados/estados que el Excel.</li>
+  <li>Al guardar el kg que completa la meta aparece el aviso con día de cumplimiento, días trabajados y pago neto (480 − 3 × días).</li>
+  <li>Marcar un feriado ("No") reduce la meta en 600 kg; un día adicional ("Sí") la aumenta en 600 kg.</li>
+  <li>Cambiar cualquier variable (meta diaria, pago, almuerzo, días de la semana, escenarios, umbrales) recalcula metas, pagos, métricas y alertas al instante; un mes cerrado conserva sus valores.</li>
+  <li>La pantalla de métricas muestra avance, promedio diario, fecha proyectada y semáforo de riesgo por trabajador.</li>
+  <li>Se reciben las notificaciones de meta cumplida, hitos 50/75/90 %, recordatorio de registro y trabajador en riesgo, sin duplicados.</li>
+  <li>El simulador reproduce la tabla de la sección 2.6.</li>
+  <li>Los datos persisten al cerrar y abrir la app sin internet.</li>
+</ul>
+
+<h2 class="azul">10. Puntos a confirmar con el cliente</h2>
+<ol>
+  <li>¿Se pagan los kg <b>excedentes</b> sobre la meta? ¿A qué valor por kg?</li>
+  <li>Después de cumplir la meta, ¿el trabajador sigue trabajando (nueva meta / bono) o queda libre el resto del mes?</li>
+  <li>El descuento de almuerzo, ¿es por días trabajados <b>hasta cumplir la meta</b> o por todos los días que asistió en el mes?</li>
+  <li>Si un trabajador <b>no cumple</b> la meta al final del mes, ¿se paga proporcional (480 × avance) o no se paga?</li>
+  <li>¿Quién registra los kg: un solo supervisor o varios? (define si la Etapa 2 es necesaria pronto)</li>
+  <li>¿Se necesita registrar ausencias / permisos por trabajador (meta individual distinta)?</li>
+</ol>
+
+</body>
+</html>
